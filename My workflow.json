@@ -1,0 +1,425 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9c30d7af-0627-42e1-8c20-6e734219e180",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_maps"
+            },
+            {
+              "name": "q",
+              "value": "={{$json.search}}"
+            },
+            {
+              "name": "=api_key",
+              "value": "0901559c7b3cc90233ed306afda9c7e62931e7daca25b190ccb043a077e5ae78"
+            },
+            {
+              "name": "type",
+              "value": "search"
+            },
+            {
+              "name": "hl",
+              "value": "en"
+            },
+            {
+              "name": "num",
+              "value": "20"
+            },
+            {
+              "name": "start",
+              "value": "0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        0
+      ],
+      "id": "e99572a9-1f87-4877-95c1-622e61047de0",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = [];\n\nfor (const item of items) {\n\n  const results = item.json.local_results || [];\n\n  for (const place of results) {\n\n    output.push({\n      json: {\n        company_name: place.title || \"Not Available\",\n        address: place.address || \"Not Available\",\n        phone: place.phone || \"Not Available\",\n        website: place.website || \"Not Available\",\n        source_url: place.website || place.place_id_search || \"Not Available\",\n        rating: place.rating || 0,\n        reviews: place.reviews || 0\n      }\n    });\n\n  }\n\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "7746417b-3563-4e3c-a8b0-1248d75a1106",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Company Name: {{$json.company_name}}\n\nLocation: {{$json.address}}\n\nWebsite: {{$json.website}}\n\nBusiness Phone: {{$json.phone}}\n\nSource URL: {{$json.source_url}}\n\nYou are a B2B lead generation assistant.\n\nUse the company information above.\n\nRules:\n- Copy company_name exactly.\n- Copy Location into location.\n- Copy Website exactly.\n- Copy Business Phone exactly.\n- Copy Source URL exactly.\n- Never replace existing values with \"Not Available\".\n- If business_email is unavailable, return \"Not Available\".\n- Infer the industry.\n- Generate a 2-3 sentence company_summary.\n- Explain why the company may need travel services.\n- Recommended services must be:\n  Corporate Travel, Flight Booking, Hotel Booking, Visa Assistance, Holiday Packages.\n- Generate a lead_score between 70 and 95.\n- Generate a one-sentence lead_reason.\n- Write a personalized cold email.\n\nReturn ONLY this JSON:\n\n{\n  \"company_name\":\"\",\n  \"industry\":\"\",\n  \"location\":\"\",\n  \"website\":\"\",\n  \"business_email\":\"\",\n  \"business_phone\":\"\",\n  \"source_url\":\"\",\n  \"company_summary\":\"\",\n  \"why_travel_services\":\"\",\n  \"recommended_services\":\"\",\n  \"lead_score\":0,\n  \"lead_reason\":\"\",\n  \"personalized_email\":\"\"\n}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        832,
+        0
+      ],
+      "id": "1eaae572-d279-4ba2-88e7-a05d8590a51c",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "deepseek/deepseek-chat",
+          "mode": "list",
+          "cachedResultName": "deepseek/deepseek-chat"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        208
+      ],
+      "id": "2ae5d360-8ed2-4cf5-8903-94cc7751b442",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "2NuEJuKDxTmWs5Yu",
+          "name": "OpenAI account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n\n  let text = item.json.output || \"\";\n\n  text = text\n    .replace(/```json/g, \"\")\n    .replace(/```/g, \"\")\n    .trim();\n\n  let data = {};\n\n  try {\n    data = JSON.parse(text);\n  } catch (e) {\n    data = {};\n  }\n\n  return {\n    json: {\n      company_name: data.company_name || \"Not Available\",\n      industry: data.industry || \"Travel and Tourism\",\n      location: data.location || \"Not Available\",\n      website: data.website || \"Not Available\",\n      business_email: data.business_email || \"Not Available\",\n      business_phone: \"'\" + (data.business_phone || \"Not Available\"),\n      source_url: data.source_url || \"Not Available\",\n      company_summary: data.company_summary || \"Not Available\",\n      why_travel_services: data.why_travel_services || \"Not Available\",\n      recommended_services: Array.isArray(data.recommended_services)\n        ? data.recommended_services.join(\", \")\n        : (data.recommended_services || \"Corporate Travel, Flight Booking, Hotel Booking, Visa Assistance, Holiday Packages\"),\n      lead_score: Number(data.lead_score) || 75,\n      lead_reason: data.lead_reason || \"Potential travel business lead.\",\n      personalized_email: data.personalized_email || \"Not Available\"\n    }\n  };\n\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        0
+      ],
+      "id": "325ec08c-0093-4a90-9c85-b11c0d776b86",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1536,
+        1600
+      ],
+      "typeVersion": 1,
+      "id": "521d245f-f7b4-41ba-8d1a-cc4c5079ecef",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/125FQyIHNubqK6cqpc_3CqyV3fmLzOPXzBed-8bEAgio/edit?usp=drivesdk",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/125FQyIHNubqK6cqpc_3CqyV3fmLzOPXzBed-8bEAgio/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "industry": "={{$json.industry}}",
+            "location": "={{$json.location}}",
+            "website": "={{$json.website}}",
+            "business_email": "={{$json.business_email}}",
+            "business_phone": "={{$json.business_phone}}",
+            "source_url": "={{$json.source_url}}",
+            "why_travel_services": "={{$json.why_travel_services}}",
+            "lead_reason": "={{$json.lead_reason}}",
+            "personalized_email": "={{$json.personalized_email}}",
+            "company_name": "={{$json.company_name}}",
+            "company_summary": "={{$json.company_summary}}",
+            "lead_score": "={{$json.lead_score}}",
+            "recommended_services": "={{$json.recommended_services}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "industry",
+              "displayName": "industry",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "business_email",
+              "displayName": "business_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "business_phone",
+              "displayName": "business_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company_summary",
+              "displayName": "company_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "why_travel_services",
+              "displayName": "why_travel_services",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommended_services",
+              "displayName": "recommended_services",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_reason",
+              "displayName": "lead_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "personalized_email",
+              "displayName": "personalized_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1424,
+        0
+      ],
+      "id": "75eabd43-51c4-4717-87e6-4e2ef4faa263",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Cp0ckn0ZfG6y8HPz",
+          "name": "Google Sheets account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const searches = [\n  \"Travel Agencies in Delhi\",\n  \"Travel Agencies in Gurgaon\",\n  \"Travel Agencies in Noida\",\n  \"Travel Agencies in Faridabad\",\n  \"Travel Agencies in Ghaziabad\",\n  \"Corporate Travel Delhi\",\n  \"Tour Operators Delhi\",\n  \"Visa Consultants Delhi\",\n  \"Travel Agency Connaught Place\",\n  \"Travel Agency Karol Bagh\"\n];\n\nreturn searches.map(search => ({\n  json: { search }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "62d8c586-2af1-47ad-83e0-6de980fe7c1e",
+      "name": "Code in JavaScript2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c28bd4db-9dc7-432c-8a03-23bd5f8652bf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5b26db2638c29ebc2da28822533fb283a732b3cbf05fd0cf699fb738dda58158"
+  },
+  "nodeGroups": [],
+  "id": "L8jU7pzEJRYAHNoN",
+  "tags": []
+}
